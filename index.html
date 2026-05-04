@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>漳浦故事地图 | 海丝古郡 · 沉浸式叙事</title>
+    <!-- 百度地图 API -->
+    <script src="https://api.map.baidu.com/api?v=3.0&ak=xhldCkmJHJM7LEs1fvSpe7z5lILxF8MF"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+            background: #0a120f;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* 地图全屏作为底層 */
+        #map-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* 右侧故事卡片 - 优雅浮动 */
+        .story-card {
+            position: absolute;
+            right: 24px;
+            top: 24px;
+            bottom: 24px;
+            width: 360px;
+            background: rgba(10, 18, 15, 0.92);
+            backdrop-filter: blur(20px);
+            border-radius: 28px;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(217, 161, 59, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        /* 照片区域 */
+        .story-photo {
+            width: 100%;
+            height: 200px;
+            object-fit: cover;
+            background: #1a2a25;
+            border-bottom: 2px solid #d9a13b;
+        }
+
+        /* 内容区域 - 可滚动 */
+        .story-content {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: #d9a13b #2a3a33;
+        }
+        .story-content::-webkit-scrollbar {
+            width: 4px;
+        }
+        .story-content::-webkit-scrollbar-track {
+            background: #2a3a33;
+            border-radius: 4px;
+        }
+        .story-content::-webkit-scrollbar-thumb {
+            background: #d9a13b;
+            border-radius: 4px;
+        }
+
+        /* 标题区 */
+        .story-badge {
+            display: inline-block;
+            background: #d9a13b;
+            color: #1e2a23;
+            font-size: 0.7rem;
+            font-weight: 700;
+            padding: 4px 12px;
+            border-radius: 30px;
+            letter-spacing: 0.5px;
+            margin-bottom: 12px;
+        }
+
+        .story-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #ffdfa5;
+            line-height: 1.3;
+            margin-bottom: 16px;
+            letter-spacing: -0.3px;
+        }
+
+        .story-text {
+            color: #d4e2dc;
+            font-size: 0.9rem;
+            line-height: 1.65;
+            margin-bottom: 20px;
+            white-space: pre-line;
+        }
+
+        .story-address {
+            color: #b0aa80;
+            font-size: 0.75rem;
+            padding-top: 12px;
+            border-top: 1px solid rgba(217, 161, 59, 0.3);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        /* 底部导航按钮 - 悬浮在地图左下角 */
+        .nav-buttons {
+            position: absolute;
+            bottom: 24px;
+            left: 24px;
+            z-index: 10;
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            background: rgba(10, 18, 15, 0.75);
+            backdrop-filter: blur(12px);
+            padding: 8px 16px;
+            border-radius: 60px;
+            border: 1px solid rgba(217, 161, 59, 0.4);
+        }
+
+        .nav-btn {
+            background: rgba(30, 45, 40, 0.9);
+            border: none;
+            color: #e9d6b0;
+            padding: 8px 20px;
+            border-radius: 40px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: 'Inter', sans-serif;
+            letter-spacing: 0.3px;
+        }
+
+        .nav-btn.active {
+            background: #d9a13b;
+            color: #1e2a23;
+            box-shadow: 0 0 12px rgba(217, 161, 59, 0.6);
+        }
+
+        .nav-btn:hover {
+            background: #c48b2c;
+            color: #0f1a17;
+            transform: translateY(-2px);
+        }
+
+        /* 顶部标题栏 - 极简 */
+        .header {
+            position: absolute;
+            top: 20px;
+            left: 24px;
+            z-index: 10;
+            background: rgba(10, 18, 15, 0.7);
+            backdrop-filter: blur(12px);
+            padding: 8px 20px;
+            border-radius: 40px;
+            border-left: 3px solid #d9a13b;
+            pointer-events: none;
+        }
+        .header h1 {
+            color: #ffdfa5;
+            font-size: 0.95rem;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+        .header p {
+            color: #8aa89e;
+            font-size: 0.6rem;
+            margin-top: 2px;
+        }
+
+        /* 右下角版权信息 */
+        .footer {
+            position: absolute;
+            bottom: 12px;
+            right: 24px;
+            z-index: 10;
+            background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(4px);
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.55rem;
+            color: #8aa89e;
+            pointer-events: none;
+        }
+
+        /* 加载提示 */
+        .loading-tip {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.85);
+            color: #d9a13b;
+            padding: 12px 24px;
+            border-radius: 40px;
+            font-size: 0.85rem;
+            z-index: 100;
+            white-space: nowrap;
+            backdrop-filter: blur(8px);
+        }
+
+        /* 响应式 */
+        @media (max-width: 750px) {
+            .story-card {
+                width: 300px;
+                right: 16px;
+                top: 16px;
+                bottom: 16px;
+            }
+            .story-title { font-size: 1.2rem; }
+            .story-text { font-size: 0.8rem; }
+            .nav-btn { padding: 5px 12px; font-size: 0.7rem; }
+            .header { top: 16px; left: 16px; }
+            .nav-buttons { left: 16px; bottom: 16px; gap: 6px; padding: 6px 12px; }
+        }
+
+        @media (max-width: 550px) {
+            .story-card {
+                width: calc(100% - 32px);
+                right: 16px;
+                left: 16px;
+                top: auto;
+                bottom: 80px;
+                height: 40vh;
+            }
+            .nav-buttons {
+                bottom: 16px;
+                left: 16px;
+                right: 16px;
+                justify-content: center;
+            }
+            .header {
+                top: 16px;
+                left: 16px;
+                right: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="map-container"><div class="loading-tip" id="loadingTip">🌍 卫星地图加载中 | 漳浦 · 海丝古郡</div></div>
+
+    <!-- 极简头部 -->
+    <div class="header">
+        <h1>🛰️ 漳浦 · 海丝古郡故事地图</h1>
+        <p>卫星影像 | 真实坐标 | 千年海丝叙事</p>
+    </div>
+
+    <!-- 右侧沉浸式故事卡片 -->
+    <div class="story-card" id="storyCard">
+        <img class="story-photo" id="storyPhoto" src="https://picsum.photos/id/104/400/200" alt="漳浦风光">
+        <div class="story-content">
+            <span class="story-badge" id="chapterBadge">序章</span>
+            <div class="story-title" id="chapterTitle">漳浦 · 海上丝绸之路门户</div>
+            <div class="story-text" id="storyText">
+                漳浦，闽南千年古县，控山襟海。点击下方按钮或地图上的标记点，跟随卫星影像开启海丝叙事之旅。
+            </div>
+            <div class="story-address" id="storyAddress">
+                📍 福建 · 漳浦 | 🛰️ 百度卫星地图
+            </div>
+        </div>
+    </div>
+
+    <!-- 左下角导航按钮 -->
+    <div class="nav-buttons">
+        <button class="nav-btn" data-chapter="0">🌋 海蚀奇境</button>
+        <button class="nav-btn" data-chapter="1">⛵ 古港晨光</button>
+        <button class="nav-btn" data-chapter="2">🏯 城堡遗韵</button>
+        <button class="nav-btn" data-chapter="3">🍃 茶香原乡</button>
+    </div>
+
+    <div class="footer">
+        🗺️ 百度卫星混合地图 | 坐标已校准 | 点击地标聆听完整故事
+    </div>
+
+    <script>
+        // ========== 漳浦真实坐标 + 实景照片 ==========
+        const chapters = [
+            {
+                id: 0,
+                name: "海蚀奇境 · 滨海火山地质公园",
+                fullTitle: "🌋 海蚀奇境 · 漳州滨海火山国家地质公园",
+                shortName: "火山地质公园",
+                desc: "漳州滨海火山国家地质公园位于漳浦县前亭镇崎沙村火山岛景区，是中国唯一的滨海火山地貌风景区，国家4A级旅游景区。\n\n公园保存了2600万至700万年前形成的玄武岩、古火山口及柱状节理群。牛头山古火山口是保存最完整的椭圆形火山口，经历15次喷发。林进屿拥有世界罕见的火山喷气口群，南碇岛分布约140万根巨型六边形玄武岩柱，被誉为「海上兵马俑」。\n\n景区由香山、林进屿、南碇岛、崎沙湾、江口湾等组成，是天然的火山地质博物馆，也是研究地球科学的天然实验室。",
+                lng: 118.0253, lat: 24.2059,
+                zoom: 14.5,
+                address: "漳浦县前亭镇崎沙村火山岛景区",
+                photo: "https://ts4.tc.mm.bing.net/th/id/OIP-C.dw1Jv7ziTteFkgJRBI1eowHaEK?rs=1&pid=ImgDetMain&o=7&rm=3",
+                photoAlt: "漳州滨海火山柱状玄武岩"
+            },
+            {
+                id: 1,
+                name: "古港晨光 · 旧镇月港遗址",
+                fullTitle: "⛵ 古港晨光 · 旧镇港（月港遗址）",
+                shortName: "明代月港",
+                desc: "旧镇港位于漳浦县旧镇镇南沿、鹿溪入海口左岸，是天然避风良港，历史上是漳浦重要的私商外贸港口，与海澄月港并称为海上丝绸之路的重要节点。\n\n史料记载，旧镇港「商船聚泊」，漳浦商人从这里出发，满载瓷器、茶叶、丝绸，直抵吕宋、爪哇等地。蕃银、香料、象牙随船归来，造就了漳浦一时的富庶。\n\n1981年9月，旧镇港定为漳州外运出口装卸点。如今古码头石阶犹存，天后宫香火不断，是海上丝绸之路在漳浦的重要遗存。",
+                lng: 117.703, lat: 24.067,
+                zoom: 14.5,
+                address: "漳浦县旧镇镇鹿溪入海口左岸",
+                photo: "https://ts1.tc.mm.bing.net/th/id/R-C.67ac399b8ec6c32b8ab35ac8cebef403?rik=PTdUehvcIzp%2fRA&riu=http%3a%2f%2fimg.mp.sohu.com%2fupload%2f20170102%2f7fba889519f7496c93ca7dd2362875cf_th.jpg&ehk=S0X%2bO3bfPOUQny%2fiq8uCUh6wFDn%2bm%2f6uCM1%2fXIFJsUI%3d&risl=&pid=ImgRaw&r=0",
+                photoAlt: "旧镇港古码头遗址"
+            },
+            {
+                id: 2,
+                name: "城堡遗韵 · 赵家堡",
+                fullTitle: "🏯 城堡遗韵 · 赵家堡（南宋皇族遗址）",
+                shortName: "南宋皇族城堡",
+                desc: "赵家堡位于漳浦县湖西畲族乡赵家城村，是全国重点文物保护单位。赵家堡是南宋末年皇族闽冲郡王赵若和流亡避难隐居之地，始建于明代万历年间，仿北宋东京汴梁格局建造，被誉为「中国皇家古堡活化石」。\n\n城堡占地173亩，完璧楼是核心建筑，取「完璧归赵」之意，寄托复国期盼。汴派桥仿《清明上河图》中虹桥风格，辑卿小院、聚佛宝塔、禹碑等遗迹散布其间。\n\n1985年被列为第二批福建省文物保护单位，2001年被列为第五批全国重点文物保护单位。",
+                lng: 117.8222, lat: 24.1556,
+                zoom: 15.5,
+                address: "漳浦县湖西畲族乡赵家城村",
+                photo: "https://ts2.tc.mm.bing.net/th/id/OIP-C.Fe8rprBLoCh2joetRUdT7wHaEK?rs=1&pid=ImgDetMain&o=7&rm=3",
+                photoAlt: "赵家堡完璧楼"
+            },
+            {
+                id: 3,
+                name: "茶香原乡 · 天福茶博物院",
+                fullTitle: "🍃 茶香原乡 · 天福茶博物院",
+                shortName: "天福茶园",
+                desc: "天福茶博物院位于漳浦县盘陀镇324国道旁，由台商李瑞河先生创办，是世界最大的茶博物院，国家4A级旅游景区。\n\n博物院占地5.5万平方米，建有中国茶文化馆、日本茶道馆、韩国茶礼馆、欧美茶文化馆等六大展馆，系统展示茶叶历史、茶艺茶道、茶与健康。院内还有茶园观光区、茶艺表演厅、现烤茶糕点工坊。\n\n盘陀岭下万亩茶园如绿浪起伏，乌龙茶、红茶、绿茶在云雾中生长。游客可亲身体验采茶、制茶，感受漳浦作为「茶业黄埔」的茶文化魅力。",
+                lng: 117.563, lat: 24.098,
+                zoom: 14.2,
+                address: "漳浦县盘陀镇324国道旁",
+                photo: "https://pic3.40017.cn/scenery/destination/2015/04/17/22/zazvWI_640x320_00.jpg",
+                photoAlt: "天福茶博物院茶园"
+            }
+        ];
+
+        let map = null;
+        let markers = [];
+        let currentChapter = 0;
+        let infoWindow = null;
+
+        // 创建标记点
+        function addMarkers() {
+            chapters.forEach((ch, idx) => {
+                const point = new BMap.Point(ch.lng, ch.lat);
+                const marker = new BMap.Marker(point);
+                
+                // 优雅标签
+                const label = new BMap.Label(ch.fullTitle, { offset: new BMap.Size(22, -28) });
+                label.setStyle({
+                    background: "rgba(0,0,0,0.75)",
+                    color: "#f0ede8",
+                    fontSize: "11px",
+                    fontWeight: "500",
+                    borderRadius: "24px",
+                    padding: "4px 14px",
+                    border: "none",
+                    boxShadow: "0 2px 8px rgba(0,0,0,0.3)",
+                    backdropFilter: "blur(4px)"
+                });
+                marker.setLabel(label);
+                marker.extData = ch;
+                marker.chapterId = idx;
+                
+                marker.addEventListener("click", () => jumpToChapter(idx));
+                map.addOverlay(marker);
+                markers.push(marker);
+            });
+        }
+
+        // 高亮当前标记
+        function highlightMarker(index) {
+            markers.forEach((marker, i) => {
+                const label = marker.getLabel();
+                if (i === index) {
+                    label.setContent(`⭐ ${chapters[i].fullTitle}`);
+                    label.setStyle({
+                        background: "#d9a13b",
+                        color: "#1e2a23",
+                        fontWeight: "bold",
+                        fontSize: "11px",
+                        borderRadius: "24px",
+                        padding: "4px 14px",
+                        border: "none",
+                        boxShadow: "0 2px 12px rgba(217,161,59,0.6)"
+                    });
+                    marker.setAnimation(BMAP_ANIMATION_BOUNCE);
+                    setTimeout(() => marker.setAnimation(null), 700);
+                } else {
+                    label.setContent(chapters[i].fullTitle);
+                    label.setStyle({
+                        background: "rgba(0,0,0,0.7)",
+                        color: "#f0ede8",
+                        fontWeight: "normal",
+                        fontSize: "11px",
+                        borderRadius: "24px",
+                        padding: "4px 14px",
+                        border: "none"
+                    });
+                }
+            });
+        }
+
+        // 更新右侧故事卡片
+        function updateStoryCard(index) {
+            const ch = chapters[index];
+            document.getElementById('chapterBadge').innerText = `第${index+1}章 · ${ch.shortName}`;
+            document.getElementById('chapterTitle').innerHTML = ch.fullTitle;
+            document.getElementById('storyText').innerHTML = ch.desc;
+            document.getElementById('storyAddress').innerHTML = `📍 ${ch.address} | 🛰️ 百度卫星地图 · 真实坐标`;
+            document.getElementById('storyPhoto').src = ch.photo;
+            document.getElementById('storyPhoto').alt = ch.photoAlt;
+        }
+
+        // 打开地图信息窗口（完整故事）
+        function openMapInfoWindow(chapter) {
+            const point = new BMap.Point(chapter.lng, chapter.lat);
+            const content = `
+                <div style="max-width:360px; font-family: 'Inter', system-ui; line-height:1.6;">
+                    <img src="${chapter.photo}" style="width:100%; height:160px; object-fit:cover; border-radius:16px; margin-bottom:14px;" alt="${chapter.shortName}">
+                    <div style="font-weight:700; color:#d9a13b; font-size:16px; margin-bottom:10px; border-left:3px solid #d9a13b; padding-left:12px;">📖 ${chapter.fullTitle}</div>
+                    <div style="font-size:12px; color:#e0dcc8; white-space:pre-line; line-height:1.65;">${chapter.desc}</div>
+                    <div style="font-size:11px; color:#b0aa80; margin-top:14px; padding-top:10px; border-top:1px solid #3a5a4a;">📍 ${chapter.address}</div>
+                    <div style="font-size:10px; color:#8aa89e; margin-top:5px;">🗺️ 坐标：${chapter.lng.toFixed(4)} , ${chapter.lat.toFixed(4)}</div>
+                </div>
+            `;
+            if (infoWindow) infoWindow.close();
+            infoWindow = new BMap.InfoWindow({
+                title: `<span style="color:#d9a13b; font-size:13px;">✨ 漳浦 · 海丝记忆</span>`,
+                content: content,
+                width: 380,
+                height: 460
+            });
+            map.openInfoWindow(infoWindow, point);
+        }
+
+        // 切换章节
+        function jumpToChapter(index) {
+            const ch = chapters[index];
+            if (!ch) return;
+            
+            currentChapter = index;
+            updateStoryCard(index);
+            
+            // 更新按钮样式
+            document.querySelectorAll('.nav-btn').forEach((btn, i) => {
+                if (i === index) btn.classList.add('active');
+                else btn.classList.remove('active');
+            });
+            
+            // 移动地图
+            const target = new BMap.Point(ch.lng, ch.lat);
+            map.centerAndZoom(target, ch.zoom);
+            
+            // 高亮标记
+            highlightMarker(index);
+            
+            // 打开详情
+            setTimeout(() => openMapInfoWindow(ch), 200);
+        }
+
+        // 初始化卫星地图
+        function initMap() {
+            const center = new BMap.Point(117.85, 24.12);
+            map = new BMap.Map("map-container");
+            map.centerAndZoom(center, 10.5);
+            
+            // 卫星混合地图
+            map.setMapType(BMAP_HYBRID_MAP);
+            
+            // 启用控件
+            map.enableScrollWheelZoom(true);
+            map.enableContinuousZoom();
+            map.addControl(new BMap.NavigationControl({ anchor: BMAP_ANCHOR_TOP_LEFT }));
+            map.addControl(new BMap.ScaleControl({ anchor: BMAP_ANCHOR_BOTTOM_LEFT }));
+            map.addControl(new BMap.MapTypeControl({ anchor: BMAP_ANCHOR_TOP_RIGHT }));
+            
+            addMarkers();
+            
+            const loading = document.getElementById('loadingTip');
+            if (loading) loading.style.display = 'none';
+            
+            setTimeout(() => jumpToChapter(0), 500);
+        }
+
+        // 绑定按钮
+        function bindButtons() {
+            document.querySelectorAll('.nav-btn').forEach((btn, idx) => {
+                btn.addEventListener('click', () => jumpToChapter(idx));
+            });
+        }
+
+        function waitForMap() {
+            if (typeof BMap !== 'undefined' && BMap.Map) {
+                initMap();
+                bindButtons();
+            } else {
+                setTimeout(waitForMap, 300);
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', waitForMap);
+    </script>
+</body>
+</html>
